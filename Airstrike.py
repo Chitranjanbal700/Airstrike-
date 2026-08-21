@@ -92,11 +92,18 @@ def load_high_score():
 
     if os.path.exists(high_score_file):
 
-        with open(high_score_file, "r") as file:
+        try:
 
-            return int(file.read())
+            with open(high_score_file, "r") as file:
+
+                return int(file.read())
+
+        except:
+
+            return 0
 
     return 0
+
 
 
 def save_high_score(score):
@@ -118,7 +125,7 @@ player = pygame.Rect(
     60
 )
 
-player_speed = 6
+player_speed = 18
 
 
 
@@ -145,8 +152,31 @@ enemy_timer = 0
 
 
 
+# HEALTH POWER-UP
+health_packs = []
+health_pack_speed = 3
+
+# Chance that a health point appears
+# 2% on every enemy spawn cycle
+HEALTH_SPAWN_CHANCE = 7
+
+
+
+# DOUBLE SHOOT POWER-UP
+double_shoot_packs = []
+double_shoot_pack_speed = 3
+
+DOUBLE_SHOOT_SPAWN_CHANCE = 2
+
+double_shoot_active = False
+double_shoot_timer = 0
+DOUBLE_SHOOT_DURATION = 10
+
+
 # EXPLOSIONS
 explosions = []
+
+
 
 
 
@@ -325,6 +355,64 @@ def draw_lives():
                 2
             )
 
+# DRAW HEALTH POWER-UP
+def draw_health_pack(health_pack):
+
+    x = health_pack.centerx
+    y = health_pack.centery
+
+    # Green circle
+    pygame.draw.circle(
+        screen,
+        GREEN,
+        (x, y),
+        17
+    )
+
+    # White plus
+    pygame.draw.rect(
+        screen,
+        WHITE,
+        (x - 4, y - 11, 8, 22)
+    )
+
+    pygame.draw.rect(
+        screen,
+        WHITE,
+        (x - 11, y - 4, 22, 8)
+    )
+
+
+
+# DRAW DOUBLE SHOOT POWER-UP
+def draw_double_shoot_pack(double_shoot_pack):
+
+    x = double_shoot_pack.centerx
+    y = double_shoot_pack.centery
+
+    # Blue circle
+    pygame.draw.circle(
+        screen,
+        BLUE,
+        (x, y),
+        19
+    )
+
+    # 2X text
+    power_font = pygame.font.Font(None, 28)
+
+    text = power_font.render(
+        "2X",
+        True,
+        WHITE
+    )
+
+    screen.blit(
+        text,
+        text.get_rect(
+            center=(x, y)
+        )
+    )            
 
 
 # EXPLOSION
@@ -563,48 +651,23 @@ def main_menu():
 # HIGH SCORE SCREEN
 def high_score_screen():
 
-    back_button = pygame.Rect(
-        300,
-        450,
-        300,
-        55
-    )
+    global high_score
+
+    reset_highscore_button = pygame.Rect(300, 370, 300, 55)
+    back_button = pygame.Rect(300, 450, 300, 55)
 
     while True:
 
         screen.fill(DARK_BLUE)
 
-        title = big_font.render(
-            "HIGH SCORE",
-            True,
-            YELLOW
-        )
+        title = big_font.render("HIGH SCORE", True, YELLOW)
+        screen.blit(title, title.get_rect(center=(WIDTH // 2, 130)))
 
-        screen.blit(
-            title,
-            title.get_rect(
-                center=(WIDTH // 2, 130)
-            )
-        )
+        score_text = big_font.render(str(high_score), True, WHITE)
+        screen.blit(score_text, score_text.get_rect(center=(WIDTH // 2, 280)))
 
-        score_text = big_font.render(
-            str(high_score),
-            True,
-            WHITE
-        )
-
-        screen.blit(
-            score_text,
-            score_text.get_rect(
-                center=(WIDTH // 2, 280)
-            )
-        )
-
-        draw_button(
-            "BACK",
-            back_button,
-            BLUE
-        )
+        draw_button("RESET HIGH SCORE", reset_highscore_button, RED)
+        draw_button("BACK", back_button, BLUE)
 
         pygame.display.update()
 
@@ -616,6 +679,13 @@ def high_score_screen():
                 quit()
 
             if event.type == pygame.MOUSEBUTTONDOWN:
+                # Reset high score
+                if reset_highscore_button.collidepoint(event.pos):
+
+                    high_score = 0
+
+                    save_high_score(high_score)
+
 
                 if back_button.collidepoint(event.pos):
 
@@ -630,11 +700,15 @@ def reset_game():
 
     global player
     global bullets
+    global health_packs
+    global double_shoot_packs
     global enemies
     global explosions
     global score
     global lives
     global enemy_timer
+    global double_shoot_active
+    global double_shoot_timer
 
     player = pygame.Rect(
         WIDTH // 2 - 25,
@@ -647,10 +721,19 @@ def reset_game():
 
     enemies = []
 
+    health_packs = []           
+    double_shoot_packs = []  
+
     explosions = []
 
     score = 0
 
+    lives = 5
+
+    enemy_timer = 0
+
+    double_shoot_active = False  
+    double_shoot_timer = 0      
 
     # Reset lives to 5 for every new game
     lives = 5
@@ -950,6 +1033,9 @@ def game():
     global score
     global lives
     global enemy_timer
+    global double_shoot_active
+    global double_shoot_timer
+
 
 
     # Start the background music
@@ -988,16 +1074,38 @@ def game():
                 # Shoot a bullet
                 if event.key == pygame.K_SPACE:
 
-                    bullet = pygame.Rect(
-                        player.centerx - 4,
-                        player.y - 15,
-                        8,
-                        15
-                    )
+                    # Normal single shot
+                    if not double_shoot_active:
 
-                    bullets.append(bullet)
+                        bullet = pygame.Rect(
+                            player.centerx - 4,
+                            player.y - 15,
+                            8,
+                            15
+                        )
 
-        
+                        bullets.append(bullet)
+
+                    # Double shot
+                    else:
+
+                        left_bullet = pygame.Rect(
+                            player.centerx - 18,
+                            player.y - 15,
+                            8,
+                            15
+                        )
+
+                        right_bullet = pygame.Rect(
+                            player.centerx + 10,
+                            player.y - 15,
+                            8,
+                            15
+                        )
+
+                        bullets.append(left_bullet)
+                        bullets.append(right_bullet)
+
         # PLAYER MOVEMENT
         keys = pygame.key.get_pressed()
 
@@ -1064,7 +1172,32 @@ def game():
 
             enemies.append(enemy)
 
-        
+    
+        # INDEPENDENT HEALTH POWER-UP SPAWN
+        if random.randint(1, 1000) <= HEALTH_SPAWN_CHANCE:
+
+            health_pack = pygame.Rect(
+                random.randint(20, WIDTH - 50),
+                -40,
+                30,
+                30
+            )
+
+            health_packs.append(health_pack)
+
+
+        # INDEPENDENT DOUBLE SHOOT POWER-UP SPAWN
+        if random.randint(1, 1000) <= DOUBLE_SHOOT_SPAWN_CHANCE:
+
+            double_shoot_pack = pygame.Rect(
+                random.randint(20, WIDTH - 50),
+                -40,
+                38,
+                38
+            )
+
+            double_shoot_packs.append(double_shoot_pack)
+
         # ENEMY MOVEMENT
         for enemy in enemies[:]:
 
@@ -1077,6 +1210,61 @@ def game():
 
                 # Lose one heart
                 lives -= 1
+
+    
+        # HEALTH POWER-UP MOVEMENT
+        for health_pack in health_packs[:]:
+
+            health_pack.y += health_pack_speed
+
+            # Remove if outside screen
+            if health_pack.top > HEIGHT:
+
+                health_packs.remove(health_pack)
+
+            # Player collects health
+            elif player.colliderect(health_pack):
+
+                health_packs.remove(health_pack)
+
+                # Maximum 5 hearts
+                if lives < MAX_LIVES:
+
+                    lives += 1
+
+
+        # DOUBLE SHOOT POWER-UP MOVEMENT
+        for double_shoot_pack in double_shoot_packs[:]:
+
+            double_shoot_pack.y += double_shoot_pack_speed
+
+            # Remove if outside screen
+            if double_shoot_pack.top > HEIGHT:
+
+                double_shoot_packs.remove(double_shoot_pack)
+
+            # Player collects double shoot
+            elif player.colliderect(double_shoot_pack):
+
+                double_shoot_packs.remove(double_shoot_pack)
+
+                double_shoot_active = True
+
+                double_shoot_timer = DOUBLE_SHOOT_DURATION
+
+
+        # DOUBLE SHOOT TIMER
+        if double_shoot_active:
+
+            double_shoot_timer -= 1 / FPS
+
+            if double_shoot_timer <= 0:
+
+                double_shoot_timer = 0
+
+                double_shoot_active = False
+
+        
 
         
         # BULLET VS ENEMY COLLISION
@@ -1172,6 +1360,13 @@ def game():
         # Explosions
         draw_explosions()
 
+        #Health/Double-shoot packs
+        for health_pack in health_packs:
+            draw_health_pack(health_pack)
+
+        for double_shoot_pack in double_shoot_packs:
+            draw_double_shoot_pack(double_shoot_pack)
+
         # Score
         score_text = font.render(
             f"Score: {score}",
@@ -1195,6 +1390,21 @@ def game():
             high_text,
             (20, 50)
         )
+
+         # Double shoot status
+        if double_shoot_active:
+
+            double_text = font.render(
+                f"DOUBLE SHOOT: {int(double_shoot_timer)}s",
+                True,
+                BLUE
+            )
+
+            screen.blit(
+                double_text,
+                (20, 85)
+            )
+
 
         # Hearts
         draw_lives()
